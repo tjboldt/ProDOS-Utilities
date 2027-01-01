@@ -335,8 +335,12 @@ func getFileEntriesInDirectory(reader io.ReaderAt, blockNumber uint16, currentPa
 		if entryNumber > 13 {
 			entryOffset = 4
 			entryNumber = 1
-			if blockNumber == 0 {
-				return DirectoryHeader{}, nil, nil
+			// no more blocks in this directory
+			if nextBlock == 0 {
+				if matchedDirectory {
+					return directoryHeader, fileEntries[0:activeEntries], nil
+				}
+				return DirectoryHeader{}, nil, fmt.Errorf("directory not found: %s", strings.Join(paths[:currentPath+2], "/"))
 			}
 			buffer, err = ReadBlock(reader, nextBlock)
 			if err != nil {

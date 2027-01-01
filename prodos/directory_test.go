@@ -8,7 +8,10 @@
 package prodos
 
 import (
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestCreateDirectoryWithoutPathFails(t *testing.T) {
@@ -75,5 +78,69 @@ func TestCreateAndReadDirectory(t *testing.T) {
 				t.Errorf("got %d, want %d", got, tt.expectedCount)
 			}
 		})
+	}
+}
+
+// newDiskWithFiles creates a volume with files F0, F1, ... in the volume directory
+func newDiskWithFiles(t *testing.T, count int) *MemoryFile {
+	t.Helper()
+	disk := NewMemoryFile(280 * 512)
+	CreateVolume(disk, "TEST", 280)
+	now := time.Now()
+	for i := 0; i < count; i++ {
+		if err := WriteFile(disk, fmt.Sprintf("/TEST/F%d", i), 0x06, 0, now, now, []byte{byte(i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return disk
+}
+
+func TestReadMissingDirectory(t *testing.T) {
+	// the first directory block holds 12 files and the volume directory 51
+	for _, count := range []int{0, 1, 12, 13, 51} {
+		for _, path := range []string{"/TEST/NOPE", "/TEST/NOPE/SUB"} {
+			t.Run(fmt.Sprintf("%d files%s", count, path), func(t *testing.T) {
+				disk := newDiskWithFiles(t, count)
+				_, _, _, err := ReadDirectory(disk, path)
+				if err == nil {
+					t.Fatal("got nil, want error")
+				}
+				if !strings.Contains(err.Error(), "directory not found: /TEST/NOPE") {
+					t.Errorf("got %q, want directory not found", err)
+				}
+			})
+		}
+	}
+}
+
+func TestReadDirectoryWithBlankBootBlock(t *testing.T) {
+	for _, count := range []int{0, 12, 13, 51} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			disk := newDiskWithFiles(t, count)
+			if err := WriteBlock(disk, 0, make([]byte, 512)); err != nil {
+				t.Fatal(err)
+			}
+			_, _, files, err := ReadDirectory(disk, "/TEST")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(files) != count {
+				t.Errorf("got %d files, want %d", len(files), count)
+			}
+		})
+	}
+}
+
+func TestFindDirectoryAfterFirstBlock(t *testing.T) {
+	disk := newDiskWithFiles(t, 20)
+	if err := CreateDirectory(disk, "/TEST/DIR"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := WriteFile(disk, "/TEST/DIR/FILE", 0x06, 0, now, now, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadFile(disk, "/TEST/DIR/FILE"); err != nil {
+		t.Error(err)
 	}
 }
