@@ -257,6 +257,10 @@ func parseRawFile(ext string) (uint16, uint8, error) {
 }
 
 func isAppleSingleMagicNumber(inFile []byte) bool {
+	// too short to contain the header
+	if len(inFile) < 0x3A {
+		return false
+	}
 	if binary.BigEndian.Uint32(inFile[0x00:]) == 0x00051600 &&
 		// Version number
 		binary.BigEndian.Uint32(inFile[0x04:]) == 0x00020000 &&

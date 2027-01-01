@@ -106,6 +106,77 @@ func freeBlocks(t *testing.T, disk *MemoryFile, totalBlocks uint16) uint16 {
 	return GetFreeBlockCount(bitmap, totalBlocks)
 }
 
+func TestWriteFileEmpty(t *testing.T) {
+	const totalBlocks = 280
+	const path = "/TEST/EMPTY"
+	disk := NewMemoryFile(totalBlocks * 512)
+	CreateVolume(disk, "TEST", totalBlocks)
+	free := freeBlocks(t, disk, totalBlocks)
+	now := time.Now()
+
+	if err := WriteFile(disk, path, 0x04, 0, now, now, []byte{}); err != nil {
+		t.Fatal(err)
+	}
+
+	entry, err := GetFileEntry(disk, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.StorageType != StorageSeedling || entry.BlocksUsed != 1 || entry.EndOfFile != 0 || entry.KeyPointer == 0 {
+		t.Errorf("unexpected file entry: %+v", entry)
+	}
+	got, err := LoadFile(disk, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("read %d bytes, want 0", len(got))
+	}
+	if got := freeBlocks(t, disk, totalBlocks); got != free-1 {
+		t.Errorf("got %d free blocks, want %d", got, free-1)
+	}
+
+	if err := DeleteFile(disk, path); err != nil {
+		t.Fatal(err)
+	}
+	if got := freeBlocks(t, disk, totalBlocks); got != free {
+		t.Errorf("got %d free blocks after delete, want %d", got, free)
+	}
+}
+
+func TestWriteSeedlingFileClearsRestOfBlock(t *testing.T) {
+	for _, size := range []int{0, 1, 511, 512} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			disk := NewMemoryFile(280 * 512)
+			CreateVolume(disk, "TEST", 280)
+			now := time.Now()
+
+			// leave old data in the block that will be reused
+			if err := WriteFile(disk, "/TEST/OLD", 0x06, 0, now, now, bytes.Repeat([]byte{0xa5}, 512)); err != nil {
+				t.Fatal(err)
+			}
+			if err := DeleteFile(disk, "/TEST/OLD"); err != nil {
+				t.Fatal(err)
+			}
+			if err := WriteFile(disk, "/TEST/NEW", 0x06, 0, now, now, bytes.Repeat([]byte{0x7e}, size)); err != nil {
+				t.Fatal(err)
+			}
+
+			entry, err := GetFileEntry(disk, "/TEST/NEW")
+			if err != nil {
+				t.Fatal(err)
+			}
+			block, err := ReadBlock(disk, entry.KeyPointer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(block[size:], make([]byte, 512-size)) {
+				t.Error("non-zero padding after end of file")
+			}
+		})
+	}
+}
+
 // fillDisk marks blocks as used until only the wanted number are free
 func fillDisk(t *testing.T, disk *MemoryFile, totalBlocks uint16, wantFree uint16) {
 	t.Helper()
@@ -228,6 +299,7 @@ func TestCreateBlocklist(t *testing.T) {
 		fileSize   uint32
 		wantBlocks uint16
 	}{
+		{0, 1}, // empty file still has a key block
 		{1, 1}, // seedling
 		{512, 1},
 		{513, 3}, // sapling
