@@ -233,7 +233,10 @@ func updateVolumeBitmap(readerWriter ReaderWriterAt, blockList []uint16) error {
 }
 
 func writeSeedlingFile(writer io.WriterAt, buffer []byte, blockList []uint16) {
-	WriteBlock(writer, blockList[0], buffer)
+	// always write a full block to clear any old data after the end of file
+	blockBuffer := make([]byte, 512)
+	copy(blockBuffer, buffer)
+	WriteBlock(writer, blockList[0], blockBuffer)
 }
 
 func writeSaplingFile(writer io.WriterAt, buffer []byte, blockList []uint16) {
@@ -404,7 +407,8 @@ func getBlocklist(reader io.ReaderAt, fileEntry FileEntry, dataOnly bool) ([]uin
 func createBlockList(reader io.ReaderAt, fileSize uint32) ([]uint16, error) {
 	numberOfBlocks := uint16(fileSize / 512)
 
-	if fileSize%512 > 0 {
+	// an empty file still needs a key block
+	if fileSize%512 > 0 || fileSize == 0 {
 		numberOfBlocks++
 	}
 
