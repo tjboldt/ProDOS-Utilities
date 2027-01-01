@@ -8,6 +8,7 @@
 package prodos
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -142,5 +143,40 @@ func TestFindDirectoryAfterFirstBlock(t *testing.T) {
 	}
 	if _, err := LoadFile(disk, "/TEST/DIR/FILE"); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestDeleteFileAfterFirstDirectoryBlock(t *testing.T) {
+	const count = 30
+	// first and last entries in the first three directory blocks
+	for _, target := range []int{0, 11, 12, 13, 24, 25, 29} {
+		t.Run(fmt.Sprint(target), func(t *testing.T) {
+			disk := newDiskWithFiles(t, count)
+			if err := DeleteFile(disk, fmt.Sprintf("/TEST/F%d", target)); err != nil {
+				t.Fatal(err)
+			}
+			volumeHeader, _, files, err := ReadDirectory(disk, "/TEST")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if volumeHeader.VolumeName != "TEST" {
+				t.Errorf("volume name is %q, want TEST", volumeHeader.VolumeName)
+			}
+			if len(files) != count-1 {
+				t.Errorf("got %d files, want %d", len(files), count-1)
+			}
+			for i := 0; i < count; i++ {
+				got, err := LoadFile(disk, fmt.Sprintf("/TEST/F%d", i))
+				if i == target {
+					if err == nil {
+						t.Errorf("F%d still exists", i)
+					}
+				} else if err != nil {
+					t.Errorf("F%d: %s", i, err)
+				} else if !bytes.Equal(got, []byte{byte(i)}) {
+					t.Errorf("F%d: got %x", i, got)
+				}
+			}
+		})
 	}
 }
