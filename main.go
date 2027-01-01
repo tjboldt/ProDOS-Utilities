@@ -19,7 +19,7 @@ import (
 	"github.com/tjboldt/ProDOS-Utilities/prodos"
 )
 
-const version = "0.6.3"
+const version = "0.7.0"
 
 func main() {
 	var fileName string
