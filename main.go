@@ -149,7 +149,11 @@ func rm(fileName string, pathName string) {
 		os.Exit(1)
 	}
 	defer file.Close()
-	prodos.DeleteFile(file, pathName)
+	err = prodos.DeleteFile(file, pathName)
+	if err != nil {
+		fmt.Printf("failed to delete %s: %s\n", pathName, err)
+		os.Exit(1)
+	}
 }
 
 func putall(fileName string, inFileName string, pathName string, recursive bool, colour bool) {
