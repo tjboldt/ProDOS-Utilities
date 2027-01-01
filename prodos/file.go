@@ -255,9 +255,7 @@ func writeSaplingFile(writer io.WriterAt, buffer []byte, blockList []uint16) {
 			blockPointer = 0
 			blockIndexNumber++
 		} else if i == len(buffer)-1 {
-			for j := blockPointer; j < 512; j++ {
-				blockBuffer[j] = 0
-			}
+			clear(blockBuffer[blockPointer+1:])
 			WriteBlock(writer, blockList[blockIndexNumber], blockBuffer)
 		} else {
 			blockPointer++
@@ -288,8 +286,9 @@ func writeTreeFile(writer io.WriterAt, buffer []byte, blockList []uint16) {
 	for i := 0; i < len(blockList)/256+1; i++ {
 		for j := 0; j < 256; j++ {
 			if i*256+j < len(blockList)-numberOfIndexBlocks {
-				indexBuffer[j] = byte(blockList[i*256+numberOfIndexBlocks+j] & 0x00FF)
-				indexBuffer[j+256] = byte(blockList[i*256+j+2] >> 8)
+				block := blockList[i*256+numberOfIndexBlocks+j]
+				indexBuffer[j] = byte(block & 0x00FF)
+				indexBuffer[j+256] = byte(block >> 8)
 			} else {
 				indexBuffer[j] = 0
 				indexBuffer[j+256] = 0
@@ -309,9 +308,7 @@ func writeTreeFile(writer io.WriterAt, buffer []byte, blockList []uint16) {
 			blockPointer = 0
 			blockIndexNumber++
 		} else if i == len(buffer)-1 {
-			for j := blockPointer; j < 512; j++ {
-				blockBuffer[j] = 0
-			}
+			clear(blockBuffer[blockPointer+1:])
 			WriteBlock(writer, blockList[blockIndexNumber], blockBuffer)
 		} else {
 			blockPointer++
