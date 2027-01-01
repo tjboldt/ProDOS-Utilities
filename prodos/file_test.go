@@ -56,6 +56,46 @@ func TestWriteFileLastBlock(t *testing.T) {
 	}
 }
 
+func TestWriteTreeFileIndexBoundaries(t *testing.T) {
+	for _, size := range []int{
+		260608, 260609, 261120, 261121, 261632, 262143, 262144, 262145, // around 2 index blocks
+		391169, 392193, 392704, 393216, 393217, // around 3 index blocks
+		0xFFFFFF, // largest ProDOS file
+	} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			disk := NewMemoryFile(0xFFFE * 512)
+			CreateVolume(disk, "TEST", 0xFFFE)
+			const path = "/TEST/DATA.BIN"
+			data := make([]byte, size)
+			for i := range data {
+				// vary by block so that misplaced blocks are detected
+				data[i] = byte(i/512*7+i%251) | 1
+			}
+			now := time.Now()
+			if err := WriteFile(disk, path, 0x06, 0, now, now, data); err != nil {
+				t.Fatal(err)
+			}
+			got, err := LoadFile(disk, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, data) {
+				t.Error("data read back does not match data written")
+			}
+		})
+	}
+}
+
+func TestWriteFileTooLarge(t *testing.T) {
+	disk := NewMemoryFile(0xFFFE * 512)
+	CreateVolume(disk, "TEST", 0xFFFE)
+	now := time.Now()
+	// end of file is 24 bits so exactly 16 MB does not fit
+	if err := WriteFile(disk, "/TEST/DATA.BIN", 0x06, 0, now, now, make([]byte, 0x1000000)); err == nil {
+		t.Error("got nil, want error")
+	}
+}
+
 func TestCreateBlocklist(t *testing.T) {
 	var tests = []struct {
 		fileSize   uint32
@@ -68,6 +108,13 @@ func TestCreateBlocklist(t *testing.T) {
 		{2049, 6},
 		{17128, 35},
 		{131073, 260}, // tree
+		{260608, 512}, // 509 data + 2 index + 1 master index
+		{260609, 513},
+		{261120, 513},
+		{261121, 514},
+		{262144, 515}, // two full index blocks
+		{262145, 517}, // third index block
+		{0xFFFFFF, 32897},
 	}
 
 	virtualDisk := NewMemoryFile(0x2000000)

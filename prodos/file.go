@@ -77,12 +77,12 @@ func WriteFile(readerWriter ReaderWriterAt, path string, fileType uint8, auxType
 	}
 
 	// tree file needs master index and index blocks
-	if len(buffer) > 0x20000 && len(buffer) <= 0x1000000 {
+	if len(buffer) > 0x20000 && len(buffer) < 0x1000000 {
 		writeTreeFile(readerWriter, buffer, blockList)
 	}
 
-	if len(buffer) > 0x1000000 {
-		return errors.New("files > 16MB not supported by ProDOS")
+	if len(buffer) >= 0x1000000 {
+		return errors.New("files >= 16MB not supported by ProDOS")
 	}
 
 	updateVolumeBitmap(readerWriter, blockList)
@@ -266,10 +266,8 @@ func writeSaplingFile(writer io.WriterAt, buffer []byte, blockList []uint16) {
 func writeTreeFile(writer io.WriterAt, buffer []byte, blockList []uint16) {
 	// write master index block with pointers to index blocks
 	indexBuffer := make([]byte, 512)
-	numberOfIndexBlocks := len(blockList)/256 + 1
-	if len(blockList)%256 == 0 {
-		numberOfIndexBlocks--
-	}
+	// each index block covers 256 data blocks (128 KB), rounding up
+	numberOfIndexBlocks := (len(buffer) + 0x1FFFF) / 0x20000
 	for i := 0; i < 256; i++ {
 		if i < numberOfIndexBlocks {
 			indexBuffer[i] = byte(blockList[i+1] & 0x00FF)
@@ -280,10 +278,10 @@ func writeTreeFile(writer io.WriterAt, buffer []byte, blockList []uint16) {
 		}
 	}
 	WriteBlock(writer, blockList[0], indexBuffer)
-	numberOfIndexBlocks++
+	numberOfIndexBlocks++ // include master index block
 
 	// write index blocks
-	for i := 0; i < len(blockList)/256+1; i++ {
+	for i := 0; i < numberOfIndexBlocks-1; i++ {
 		for j := 0; j < 256; j++ {
 			if i*256+j < len(blockList)-numberOfIndexBlocks {
 				block := blockList[i*256+numberOfIndexBlocks+j]
@@ -408,17 +406,13 @@ func createBlockList(reader io.ReaderAt, fileSize uint32) ([]uint16, error) {
 		numberOfBlocks++ // add index block
 	}
 
-	if fileSize > 0x20000 && fileSize <= 0x1000000 {
-		// add index blocks for each 256 blocks
-		numberOfBlocks += numberOfBlocks / 256
-		// add index block for any remaining blocks
-		if numberOfBlocks%256 > 0 {
-			numberOfBlocks++
-		}
+	if fileSize > 0x20000 && fileSize < 0x1000000 {
+		// add an index block for each 256 data blocks, rounding up
+		numberOfBlocks += (numberOfBlocks + 255) / 256
 		// add master index block
 		numberOfBlocks++
 	}
-	if fileSize > 0x1000000 {
+	if fileSize >= 0x1000000 {
 		return nil, errors.New("file size too large")
 	}
 
