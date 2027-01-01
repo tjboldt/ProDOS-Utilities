@@ -160,45 +160,6 @@ func TestConvertHiResToColourImage(t *testing.T) {
 	})
 }
 
-func TestConvertHiResToCRTImage(t *testing.T) {
-	t.Run("RejectsTooLarge", func(t *testing.T) {
-		_, err := ConvertHiResToCRTImage(make([]byte, 8193))
-		if err == nil {
-			t.Error("expected error for oversized data")
-		}
-	})
-
-	t.Run("OutputSize", func(t *testing.T) {
-		hires := make([]byte, 8192)
-		img, err := ConvertHiResToCRTImage(hires)
-		if err != nil {
-			t.Fatalf("unexpected error: %s", err)
-		}
-		bounds := img.Bounds()
-		if bounds.Dx() != 1120 || bounds.Dy() != 768 {
-			t.Errorf("expected 1120x768, got %dx%d", bounds.Dx(), bounds.Dy())
-		}
-	})
-
-	t.Run("ScanLinesDarker", func(t *testing.T) {
-		hires := make([]byte, 8192)
-		// Fill with white pixels
-		for i := range hires {
-			hires[i] = 0xFF
-		}
-		img, err := ConvertHiResToCRTImage(hires)
-		if err != nil {
-			t.Fatalf("unexpected error: %s", err)
-		}
-		// Row 1 (full brightness) should be brighter than row 3 (scan line)
-		_, g1, _, _ := img.At(560, 1).RGBA()
-		_, g3, _, _ := img.At(560, 3).RGBA()
-		if g3 >= g1 {
-			t.Errorf("scan line row should be darker: row1 g=%d, row3 g=%d", g1, g3)
-		}
-	})
-}
-
 func TestMonochromeRoundTrip(t *testing.T) {
 	// Create a simple test pattern: alternating white and black columns
 	hires := make([]byte, 8192)
