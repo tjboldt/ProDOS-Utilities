@@ -324,7 +324,8 @@ func ls(fileName string, pathName string) {
 	pathName = strings.ToUpper(pathName)
 	volumeHeader, _, fileEntries, err := prodos.ReadDirectory(file, pathName)
 	if err != nil {
-		fmt.Printf("Error: %s", err)
+		fmt.Printf("failed to read directory: %s\n", err)
+		os.Exit(1)
 	}
 	if len(pathName) == 0 {
 		pathName = "/" + volumeHeader.VolumeName
