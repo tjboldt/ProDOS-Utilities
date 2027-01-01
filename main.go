@@ -19,7 +19,7 @@ import (
 	"github.com/tjboldt/ProDOS-Utilities/prodos"
 )
 
-const version = "0.6.2"
+const version = "0.6.3"
 
 func main() {
 	var fileName string
@@ -228,7 +228,8 @@ func put(fileName string, pathName string, fileType uint8, auxType uint16, inFil
 
 	err = prodos.WriteFileFromFile(file, pathName, fileType, auxType, fileInfo.ModTime(), inFileName, nil, false, colour)
 	if err != nil {
-		fmt.Printf("Failed to write file %s", err)
+		fmt.Printf("failed to write file %s: %s\n", pathName, err)
+		os.Exit(1)
 	}
 }
 
