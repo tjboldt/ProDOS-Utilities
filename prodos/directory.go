@@ -342,7 +342,9 @@ func getFileEntriesInDirectory(reader io.ReaderAt, blockNumber uint16, currentPa
 				}
 				return DirectoryHeader{}, nil, fmt.Errorf("directory not found: %s", strings.Join(paths[:currentPath+2], "/"))
 			}
-			buffer, err = ReadBlock(reader, nextBlock)
+			// entries record the block they are in, which is needed to update them
+			blockNumber = nextBlock
+			buffer, err = ReadBlock(reader, blockNumber)
 			if err != nil {
 				return DirectoryHeader{}, nil, err
 			}
