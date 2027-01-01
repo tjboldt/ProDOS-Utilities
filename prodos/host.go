@@ -102,7 +102,7 @@ func WriteFileFromFile(
 	if auxType == 0 && fileType == 0 {
 		auxType, fileType, inFile, err = convertFileByType(inFileName, inFile, colour)
 		if err != nil {
-			errString := fmt.Sprintf("failed to convert file: %s", err)
+			errString := fmt.Sprintf("failed to convert file %s: %s", inFileName, err)
 			return errors.New(errString)
 		}
 	}
@@ -199,7 +199,7 @@ func convertFileByType(inFileName string, inFile []byte, colour bool) (uint16, u
 				fileType = 0x06
 				auxType = 0x2000
 			case ".TXT":
-				inFile = []byte(strings.ReplaceAll(strings.ReplaceAll(string(inFile), "\r\n", "r"), "\n", "\r"))
+				inFile = []byte(strings.ReplaceAll(strings.ReplaceAll(string(inFile), "\r\n", "\r"), "\n", "\r"))
 				fileType = 0x04
 				auxType = 0x0000
 			case ".JPG", ".PNG":
@@ -207,6 +207,9 @@ func convertFileByType(inFileName string, inFile []byte, colour bool) (uint16, u
 					inFile = ConvertImageToHiResColour(inFile)
 				} else {
 					inFile = ConvertImageToHiResMonochrome(inFile)
+				}
+				if inFile == nil {
+					return 0, 0, nil, errors.New("invalid or unsupported image")
 				}
 				fileType = 0x06
 				auxType = 0x2000
