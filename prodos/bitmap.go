@@ -136,6 +136,7 @@ func createVolumeBitmap(numberOfBlocks uint16) []byte {
 	return volumeBitmap
 }
 
+// findFreeBlocks returns nil if there are not enough free blocks
 func findFreeBlocks(volumeBitmap []byte, numberOfBlocks uint16) []uint16 {
 	blocks := make([]uint16, numberOfBlocks)
 

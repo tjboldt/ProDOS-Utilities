@@ -135,15 +135,13 @@ func CreateDirectory(readerWriter ReaderWriterAt, path string) error {
 
 	fileEntry, err := getFreeFileEntryInDirectory(readerWriter, parentPath)
 	if err != nil {
-		errString := fmt.Sprintf("failed to create directory: %s", err)
-		return errors.New(errString)
+		return fmt.Errorf("failed to create directory: %w", err)
 	}
 
 	// get list of blocks to write file to
 	blockList, err := createBlockList(readerWriter, 512)
 	if err != nil {
-		errString := fmt.Sprintf("failed to create directory: %s", err)
-		return errors.New(errString)
+		return fmt.Errorf("failed to create directory: %w", err)
 	}
 
 	updateVolumeBitmap(readerWriter, blockList)
@@ -271,7 +269,7 @@ func expandDirectory(readerWriter ReaderWriterAt, buffer []byte, blockNumber uin
 	}
 	blockList := findFreeBlocks(volumeBitMap, 1)
 	if len(blockList) != 1 {
-		return 0, errors.New("failed to get free block to expand directory")
+		return 0, fmt.Errorf("failed to expand directory: %w", ErrDiskFull)
 	}
 
 	nextBlockNumber := blockList[0]

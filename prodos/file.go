@@ -15,6 +15,9 @@ import (
 	"time"
 )
 
+// ErrDiskFull is returned when a volume does not have enough free blocks
+var ErrDiskFull = errors.New("disk full")
+
 // LoadFile loads in a file from a ProDOS volume into a byte array
 func LoadFile(reader io.ReaderAt, path string) ([]byte, error) {
 	fileEntry, err := GetFileEntry(reader, path)
@@ -60,6 +63,13 @@ func WriteFile(readerWriter ReaderWriterAt, path string, fileType uint8, auxType
 		return errors.New(("file already exists"))
 	}
 
+	// find the directory entry before allocating blocks so that a failure
+	// does not leave blocks marked as used
+	fileEntry, err := getFreeFileEntryInDirectory(readerWriter, directory)
+	if err != nil {
+		return err
+	}
+
 	// get list of blocks to write file to
 	blockList, err := createBlockList(readerWriter, uint32(len(buffer)))
 	if err != nil {
@@ -88,10 +98,6 @@ func WriteFile(readerWriter ReaderWriterAt, path string, fileType uint8, auxType
 	updateVolumeBitmap(readerWriter, blockList)
 
 	// add file entry to directory
-	fileEntry, err := getFreeFileEntryInDirectory(readerWriter, directory)
-	if err != nil {
-		return err
-	}
 	fileEntry.FileName = fileName
 	fileEntry.BlocksUsed = uint16(len(blockList))
 	fileEntry.CreationTime = createdTime
@@ -423,7 +429,11 @@ func createBlockList(reader io.ReaderAt, fileSize uint32) ([]uint16, error) {
 
 	blockList := findFreeBlocks(volumeBitmap, numberOfBlocks)
 
-	return blockList[0:numberOfBlocks], nil
+	if blockList == nil {
+		return nil, ErrDiskFull
+	}
+
+	return blockList, nil
 }
 
 // GetFileEntry returns a file entry for the given path
