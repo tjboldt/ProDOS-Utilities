@@ -106,46 +106,78 @@ func freeBlocks(t *testing.T, disk *MemoryFile, totalBlocks uint16) uint16 {
 	return GetFreeBlockCount(bitmap, totalBlocks)
 }
 
-func TestWriteFileDiskFull(t *testing.T) {
+// fillDisk marks blocks as used until only the wanted number are free
+func fillDisk(t *testing.T, disk *MemoryFile, totalBlocks uint16, wantFree uint16) {
+	t.Helper()
+	bitmap, err := ReadVolumeBitmap(disk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	free := GetFreeBlockCount(bitmap, totalBlocks)
+	if free < wantFree {
+		t.Fatalf("only %d blocks free, want %d", free, wantFree)
+	}
+	for _, block := range findFreeBlocks(bitmap, free)[wantFree:] {
+		markBlockInVolumeBitmap(bitmap, block)
+	}
+	if err := writeVolumeBitmap(disk, bitmap); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newDiskWithFreeBlocks creates a volume with only the wanted number of free blocks
+func newDiskWithFreeBlocks(t *testing.T, wantFree uint16) *MemoryFile {
+	t.Helper()
 	const totalBlocks = 280
 	disk := NewMemoryFile(totalBlocks * 512)
 	CreateVolume(disk, "TEST", totalBlocks)
-	now := time.Now()
-	free := freeBlocks(t, disk, totalBlocks)
+	fillDisk(t, disk, totalBlocks, wantFree)
+	return disk
+}
 
-	// leave few enough blocks that one sapling file can fill the rest
-	filler := make([]byte, 100*512)
-	if err := WriteFile(disk, "/TEST/FILLER", 0x06, 0, now, now, filler); err != nil {
-		t.Fatal(err)
-	}
-	free -= 101
-	if got := freeBlocks(t, disk, totalBlocks); got != free {
-		t.Fatalf("got %d free blocks, want %d", got, free)
-	}
-
-	// one block too many, including the index block
-	tooBig := make([]byte, int(free)*512)
+func TestWriteFileTooBigForFreeSpace(t *testing.T) {
+	disk := newDiskWithFreeBlocks(t, 10)
 	before := bytes.Clone(disk.data)
-	if err := WriteFile(disk, "/TEST/BIG", 0x06, 0, now, now, tooBig); !errors.Is(err, ErrDiskFull) {
-		t.Fatalf("got %v, want %v", err, ErrDiskFull)
+	now := time.Now()
+
+	// 10 data blocks + 1 index block
+	err := WriteFile(disk, "/TEST/BIG", 0x06, 0, now, now, make([]byte, 10*512))
+	if !errors.Is(err, ErrDiskFull) {
+		t.Errorf("got %v, want %v", err, ErrDiskFull)
 	}
 	if !bytes.Equal(before, disk.data) {
 		t.Error("failed write modified the volume")
 	}
+}
 
-	// exact fit
-	if err := WriteFile(disk, "/TEST/FITS", 0x06, 0, now, now, tooBig[512:]); err != nil {
+func TestWriteFileExactFit(t *testing.T) {
+	disk := newDiskWithFreeBlocks(t, 10)
+	now := time.Now()
+
+	// 9 data blocks + 1 index block
+	if err := WriteFile(disk, "/TEST/FITS", 0x06, 0, now, now, make([]byte, 9*512)); err != nil {
 		t.Fatal(err)
 	}
-	if got := freeBlocks(t, disk, totalBlocks); got != 0 {
+	if got := freeBlocks(t, disk, 280); got != 0 {
 		t.Errorf("got %d free blocks, want 0", got)
 	}
+}
 
-	// completely full
-	if err := WriteFile(disk, "/TEST/SMALL", 0x06, 0, now, now, []byte{1}); !errors.Is(err, ErrDiskFull) {
+func TestWriteFileDiskFull(t *testing.T) {
+	disk := newDiskWithFreeBlocks(t, 0)
+	now := time.Now()
+
+	err := WriteFile(disk, "/TEST/SMALL", 0x06, 0, now, now, []byte{1})
+	if !errors.Is(err, ErrDiskFull) {
 		t.Errorf("got %v, want %v", err, ErrDiskFull)
 	}
-	if err := CreateDirectory(disk, "/TEST/DIR"); !errors.Is(err, ErrDiskFull) {
+}
+
+func TestCreateDirectoryDiskFull(t *testing.T) {
+	disk := newDiskWithFreeBlocks(t, 0)
+
+	err := CreateDirectory(disk, "/TEST/DIR")
+	if !errors.Is(err, ErrDiskFull) {
 		t.Errorf("got %v, want %v", err, ErrDiskFull)
 	}
 }
@@ -185,14 +217,7 @@ func TestExpandDirectoryDiskFull(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// use up the remaining space with two sapling files
-	if err := WriteFile(disk, "/TEST/FILLER1", 0x06, 0, now, now, make([]byte, 100*512)); err != nil {
-		t.Fatal(err)
-	}
-	free := freeBlocks(t, disk, totalBlocks)
-	if err := WriteFile(disk, "/TEST/FILLER2", 0x06, 0, now, now, make([]byte, int(free-1)*512)); err != nil {
-		t.Fatal(err)
-	}
+	fillDisk(t, disk, totalBlocks, 0)
 	if err := WriteFile(disk, "/TEST/DIR/LAST", 0x06, 0, now, now, []byte{1}); !errors.Is(err, ErrDiskFull) {
 		t.Errorf("got %v, want %v", err, ErrDiskFull)
 	}
